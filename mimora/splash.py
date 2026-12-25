@@ -26,6 +26,7 @@ this file by hand gets rid of it.
 from __future__ import annotations
 
 import atexit
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -38,7 +39,25 @@ _POLL_INTERVAL_MS = 100
 # with the default class "Tk" it is not matched to the Mimora menu entry.
 _WM_CLASS = "Mimora"
 
+# NSApplicationActivationPolicyAccessory (AppKit): windows, but no Dock icon.
+_NS_ACTIVATION_POLICY_ACCESSORY = 1
+
 _process: Optional[subprocess.Popen] = None
+
+
+def _child_interpreter() -> str:
+    """The Python that runs the child process.
+
+    On macOS it is the real interpreter behind ``sys.executable``. The
+    Mimora.app bundle starts Python through a link inside the bundle, and
+    macOS sees every process started through that link as Mimora: the splash
+    would take the Mimora icon in the Dock, and the main window would get a
+    second one. The child needs only the standard library, so it can run
+    outside the environment.
+    """
+    if sys.platform == "darwin":
+        return os.path.realpath(sys.executable)
+    return sys.executable
 
 
 def show() -> None:
@@ -55,7 +74,7 @@ def show() -> None:
             # -P keeps this directory off sys.path in the child, so that a
             # module here cannot replace a standard library module of the same
             # name.
-            [sys.executable, "-P", __file__],
+            [_child_interpreter(), "-P", __file__],
             # The pipe is how the child learns that this process is gone. It
             # closes on every exit, lifecycle.hard_exit() included, which
             # skips the atexit handler below.
@@ -101,11 +120,46 @@ def _remove_title_bar(root) -> None:
     root.overrideredirect(True)
 
 
+def _hide_from_dock(root) -> None:
+    """Take the splash process out of the macOS Dock.
+
+    Without it a "Python" icon stands beside the Mimora icon while the
+    application loads. Tk has no command for this, so AppKit is asked
+    directly. A failure is ignored: the splash then has an icon in the Dock.
+    """
+    if root.tk.call("tk", "windowingsystem") != "aqua":
+        return
+    import ctypes
+    from ctypes import util
+
+    try:
+        objc = ctypes.CDLL(util.find_library("objc"))
+        objc.objc_getClass.restype = ctypes.c_void_p
+        objc.objc_getClass.argtypes = [ctypes.c_char_p]
+        objc.sel_registerName.restype = ctypes.c_void_p
+        objc.sel_registerName.argtypes = [ctypes.c_char_p]
+        # objc_msgSend has no fixed signature: each call needs a function type
+        # of its own, or arm64 passes the arguments in the wrong registers.
+        get_object = ctypes.CFUNCTYPE(
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(
+            ("objc_msgSend", objc))
+        set_policy = ctypes.CFUNCTYPE(
+            ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_long)(
+            ("objc_msgSend", objc))
+        application = get_object(objc.objc_getClass(b"NSApplication"),
+                                 objc.sel_registerName(b"sharedApplication"))
+        set_policy(application, objc.sel_registerName(b"setActivationPolicy:"),
+                   _NS_ACTIVATION_POLICY_ACCESSORY)
+    except (OSError, AttributeError):
+        pass
+
+
 def _set_icon(root) -> None:
     """Give the splash process the Mimora icon, except on Windows.
 
-    The splash is a process of its own, so macOS shows it in the Dock and a
-    Linux desktop on its taskbar; without an icon it is an empty square there.
+    The splash is a process of its own, so a Linux desktop shows it on its
+    taskbar, and macOS in the Dock when :func:`_hide_from_dock` fails; without
+    an icon it is an empty square there.
     On Windows a window without a title bar has no taskbar button, so an icon
     would change nothing there.
 
@@ -155,6 +209,7 @@ def _run_window() -> None:
         threading.Thread(target=wait_for_parent, daemon=True).start()
 
     root = tk.Tk(className=_WM_CLASS)
+    _hide_from_dock(root)
     # Named, so that a title bar shown anyway does not read "tk".
     root.title("Mimora")
     # No title bar: the window cannot be moved or closed, so it must not look

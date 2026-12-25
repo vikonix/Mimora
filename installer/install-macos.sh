@@ -238,7 +238,7 @@ trial_update() {
     step "The check passed. Replacing the installed Mimora"
 }
 
-# Mimora.app is a minimal bundle around the mimora-gui command, so that
+# Mimora.app is a minimal bundle around the uv environment of Mimora, so that
 # Mimora is in Launchpad, Spotlight and Finder and can be kept in the Dock.
 # This script makes the files on this Mac, so they have no quarantine
 # attribute, and Gatekeeper does not stop the bundle without a signature.
@@ -281,31 +281,42 @@ register_bundle() {
 create_app_bundle() {
     uv=$1
     bin_dir=$2
-    # A version without the mimora-gui script (1.1.0 and older) would give
-    # a bundle that starts nothing.
+    # A version without the mimora-gui script (1.1.0 and older) is not made
+    # for a start without a terminal: it has no splash, so nothing would be
+    # on the screen while it loads.
     if [ ! -x "$bin_dir/mimora-gui" ]; then
         warn "$bin_dir/mimora-gui was not found, so Mimora.app was not created."
         return 0
     fi
     step "Creating $app_bundle"
-    # The whole bundle is made again at each run, so the path of the command
-    # and the version in Info.plist always agree with the installed Mimora.
+    # The whole bundle is made again at each run, so the links and the version
+    # in Info.plist always agree with the installed Mimora. rm deletes the
+    # links and not the environment that they point to.
     if ! rm -rf "$app_bundle" \
         || ! mkdir -p "$app_bundle/Contents/MacOS" "$app_bundle/Contents/Resources"; then
         warn "Could not create $app_bundle. Start Mimora from the terminal."
         return 0
     fi
 
-    # An application that Finder starts does not get the PATH of the shell
-    # startup files, so the path of the command is absolute. The single quotes
-    # keep a home directory with spaces or other special characters as it is.
-    quoted_bin_dir=$(printf '%s' "$bin_dir" | sed "s/'/'\\\\''/g")
+    # macOS takes the name, the icon and the identity of a process from the
+    # bundle that its executable is in. The mimora-gui command runs the Python
+    # of uv, which is in no bundle: the menu bar then says "Python", the
+    # running program gets a second icon in the Dock, and "Keep in Dock" keeps
+    # Python. So the interpreter is started through a link inside this bundle.
+    # Python looks for pyvenv.cfg and lib one directory above its executable,
+    # so these two links make Contents/ the environment of Mimora.
+    tool_env="$("$uv" tool dir)/mimora"
+    ln -s "$tool_env/bin/python" "$app_bundle/Contents/MacOS/mimora-python"
+    ln -s "$tool_env/pyvenv.cfg" "$app_bundle/Contents/pyvenv.cfg"
+    ln -s "$tool_env/lib" "$app_bundle/Contents/lib"
     launcher="$app_bundle/Contents/MacOS/mimora"
-    {
-        printf '#!/bin/sh\n'
-        printf '# Made by install-macos.sh. Run that script again after you move uv or Mimora.\n'
-        printf "exec '%s/mimora-gui' \"\$@\"\n" "$quoted_bin_dir"
-    } >"$launcher"
+    # Relative to the launcher, so that the bundle also works after the user
+    # moves it, for example to /Applications.
+    cat >"$launcher" <<'LAUNCHER'
+#!/bin/sh
+# Made by install-macos.sh. Run that script again after you move uv or Mimora.
+exec "${0%/*}/mimora-python" -m mimora "$@"
+LAUNCHER
     chmod +x "$launcher"
 
     icns=$(find_icns "$uv")
@@ -323,6 +334,7 @@ create_app_bundle() {
     # request. Without it macOS can close Mimora at the first recording
     # instead of asking. A start from a terminal does not need it: there the
     # terminal application asks.
+    # NSHighResolutionCapable: sharp text on a Retina display.
     cat >"$app_bundle/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -346,6 +358,8 @@ create_app_bundle() {
     <string>${version:-0}</string>
     <key>CFBundleVersion</key>
     <string>${version:-0}</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
     <key>NSMicrophoneUsageDescription</key>
     <string>Mimora records your voice to score your pronunciation. The recording stays on this Mac.</string>
 </dict>

@@ -33,7 +33,9 @@ class ShowAndCloseTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def test_show_starts_this_file_with_a_pipe_and_no_console(self):
-        with mock.patch.object(splash.subprocess, "Popen") as popen:
+        # Linux stands for every system but macOS, which has its own test.
+        with mock.patch.object(splash.sys, "platform", "linux"), \
+                mock.patch.object(splash.subprocess, "Popen") as popen:
             splash.show()
 
         (command,), kwargs = popen.call_args
@@ -42,6 +44,19 @@ class ShowAndCloseTests(unittest.TestCase):
         self.assertEqual(kwargs["stdin"], subprocess.PIPE)
         self.assertEqual(kwargs["creationflags"],
                          getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+    def test_macos_starts_the_interpreter_outside_the_bundle(self):
+        # Through the link in Mimora.app the splash would be a second Mimora
+        # in the Dock.
+        with mock.patch.object(splash.sys, "platform", "darwin"), \
+                mock.patch.object(splash.os.path, "realpath",
+                                  return_value="/uv/python3.14") as realpath, \
+                mock.patch.object(splash.subprocess, "Popen") as popen:
+            splash.show()
+
+        realpath.assert_called_once_with(sys.executable)
+        (command,), _kwargs = popen.call_args
+        self.assertEqual(command[0], "/uv/python3.14")
 
     def test_show_twice_starts_one_process(self):
         with mock.patch.object(splash.subprocess, "Popen") as popen:
@@ -121,6 +136,15 @@ class RemoveTitleBarTests(unittest.TestCase):
         root.overrideredirect.assert_called_once_with(True)
         self.assertEqual(_window_calls(root),
                          ["withdraw", "overrideredirect", "deiconify"])
+
+
+class HideFromDockTests(unittest.TestCase):
+    def test_other_systems_do_not_load_appkit(self):
+        for system in ("win32", "x11"):
+            with self.subTest(system=system), \
+                    mock.patch("ctypes.CDLL") as load_library:
+                splash._hide_from_dock(_fake_root(system))
+                load_library.assert_not_called()
 
 
 class SetIconTests(unittest.TestCase):
