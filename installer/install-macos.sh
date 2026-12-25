@@ -319,6 +319,10 @@ create_app_bundle() {
     # CFBundleIdentifier: the Dock keeps a pinned application by this value,
     # so a change of it makes the pinned icon of an earlier installation stop
     # working. CFBundleExecutable is the name of the launcher in MacOS/.
+    # NSMicrophoneUsageDescription is the text of the macOS microphone
+    # request. Without it macOS can close Mimora at the first recording
+    # instead of asking. A start from a terminal does not need it: there the
+    # terminal application asks.
     cat >"$app_bundle/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -342,6 +346,8 @@ create_app_bundle() {
     <string>${version:-0}</string>
     <key>CFBundleVersion</key>
     <string>${version:-0}</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Mimora records your voice to score your pronunciation. The recording stays on this Mac.</string>
 </dict>
 </plist>
 PLIST
