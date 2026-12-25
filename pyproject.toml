@@ -129,7 +129,13 @@ dependencies = [
     # does not say so itself: torch is only an extra of transformers. With
     # >=2.0 an older torch already in the environment (or one from a CUDA
     # index that stops at 2.6, such as cu124) stayed and broke the engine.
-    "torch>=2.7; platform_system != 'Darwin' or platform_machine != 'x86_64'",
+    # torch<2.16 because 2.16 removed torch.jit.script, and
+    # curated_transformers (kokoro -> misaki -> spacy-curated-transformers)
+    # calls it at import: Kokoro cannot start, so English does not work. The
+    # install scripts (install-linux.sh, install-macos.sh, install.ps1) pass
+    # the same bound to uv for releases built without it. Raise it only after
+    # Kokoro loads with the new torch.
+    "torch>=2.7,<2.16; platform_system != 'Darwin' or platform_machine != 'x86_64'",
     "torch==2.2.2; platform_system == 'Darwin' and platform_machine == 'x86_64'",
     # torchaudio is deliberately NOT here - see the note above.
     # transformers>=5.3 closes CVE-2026-4372 (config-injection RCE; no 4.x fix

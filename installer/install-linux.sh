@@ -494,7 +494,11 @@ install_mimora() {
     #   The wheels up to 1.2.0rc1 do not exclude it, and the script installs
     #   them too. uv keeps the requirement, so "uv tool upgrade" keeps it.
     #   Remove it together with the bound in pyproject.toml.
-    set -- --upgrade --python-preference system --python ">=3.12,<3.15" --with "preshed<3.0.14" "$package"
+    # --with "torch<2.16": torch 2.16 removed torch.jit.script, and the English
+    #   voice (Kokoro) does not start without it. The wheels up to 1.3.0 do not
+    #   exclude it, and the script installs them too. Remove it together with
+    #   the bound in pyproject.toml.
+    set -- --upgrade --python-preference system --python ">=3.12,<3.15" --with "preshed<3.0.14" --with "torch<2.16" "$package"
     trial_update "$uv" "$@"
     # PATH with the bin directory, for this command only: without it uv
     # warns that the directory is not on PATH, and the message at the end
