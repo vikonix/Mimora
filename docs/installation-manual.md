@@ -41,7 +41,7 @@ command.
 
 ```powershell
 pipx install --python 3.12 mimora
-pipx runpip mimora install torch --index-url https://download.pytorch.org/whl/cu128 --force-reinstall
+pipx runpip mimora install "torch<2.16" --index-url https://download.pytorch.org/whl/cu128 --force-reinstall
 ```
 
 **pip** works too, into a virtual environment of Python 3.11 or 3.12:
@@ -299,7 +299,7 @@ just several times slower.
 
 - **PyTorch** - install a CUDA build (other CUDA versions: see [pytorch.org](https://pytorch.org/get-started/locally/)):
   ```powershell
-  python -m pip install torch --index-url https://download.pytorch.org/whl/cu128 --force-reinstall
+  python -m pip install "torch<2.16" --index-url https://download.pytorch.org/whl/cu128 --force-reinstall
   ```
 
   With **uv** this is one flag instead - it reads the installed driver and picks

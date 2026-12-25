@@ -1217,7 +1217,11 @@ def step_gpu_torch(
         return
 
     index = TORCH_INDEX_URL.format(series=series)
-    cmd = PIP + ["install", "--force-reinstall", "torch", "--index-url", index]
+    # The upper bound of pyproject.toml, repeated because this command names
+    # torch alone: pip would take the newest build of the index, and English
+    # does not work with torch 2.16.
+    cmd = PIP + ["install", "--force-reinstall", "torch<2.16",
+                 "--index-url", index]
     installed = torch_is_cuda_build()
     desc = (f"Install CUDA build of torch for {series} "
             f"(used by Wav2Vec2 pronunciation analysis).")
