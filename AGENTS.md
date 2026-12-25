@@ -168,7 +168,7 @@ installs or imports llama-cpp-python.
   dialog. Declarative: every editable key is one `Field` grouped into
   `Section`s, and the window stays passive - changes go to `app.py`.
   A button that edits no setting is an `Action` of its section (the log
-  folder in Technical): no key, so Cancel, Default, the restart hint and
+  folder in Technical): no key, so Undo, Default, the restart hint and
   `all_fields()` never see it.
 - [`mimora/file_manager.py`](mimora/file_manager.py) - `open_folder()`: shows
   a folder in Explorer, Finder or `xdg-open`. Tk-free and stdlib-only; raises
