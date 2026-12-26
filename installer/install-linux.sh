@@ -270,7 +270,7 @@ check_tool_python() {
 }
 
 # The icon ships inside the package. Its path contains the Python version, so
-# a copy goes to the icon theme directory, where the menu entry finds it by name.
+# a copy goes to the icon theme directory, a path that no update changes.
 install_icon() {
     tool_dir=$("$1" tool dir)
     icon_source=$(find "$tool_dir/mimora/lib" -path '*/site-packages/mimora/icons/mimora-256.png' 2>/dev/null | head -n 1)
@@ -297,13 +297,16 @@ create_desktop_entry() {
     # Exec is quoted, because the home directory can contain spaces.
     # StartupWMClass is WM_CLASS in mimora/window_icon.py: with another value
     # the running window is not matched to this entry and has no Mimora icon.
+    # Icon is the full path and not the name "mimora": GNOME does not see a new
+    # file in an icon directory that already exists until the next login. After
+    # an uninstallation and a new installation, the name gives a standard icon.
     cat >"$desktop_file" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Mimora
 Comment=Pronunciation trainer
 Exec="$bin_dir/mimora-gui"
-Icon=mimora
+Icon=$icon_dir/mimora.png
 StartupWMClass=Mimora
 Terminal=false
 Categories=Education;
