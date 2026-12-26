@@ -312,10 +312,18 @@ create_app_bundle() {
     launcher="$app_bundle/Contents/MacOS/mimora"
     # Relative to the launcher, so that the bundle also works after the user
     # moves it, for example to /Applications.
+    # The bundle stays when Mimora is removed without this script ("uv tool
+    # uninstall mimora"). Without the message a click on it then does nothing
+    # that the user can see.
     cat >"$launcher" <<'LAUNCHER'
 #!/bin/sh
 # Made by install-macos.sh. Run that script again after you move uv or Mimora.
-exec "${0%/*}/mimora-python" -m mimora "$@"
+python="${0%/*}/mimora-python"
+if [ ! -x "$python" ]; then
+    osascript -e 'display alert "Mimora cannot start" message "The installation is damaged or was removed. Install Mimora again: https://github.com/vikonix/Mimora" as critical'
+    exit 1
+fi
+exec "$python" -m mimora "$@"
 LAUNCHER
     chmod +x "$launcher"
 
