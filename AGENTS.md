@@ -104,10 +104,10 @@ installs or imports llama-cpp-python.
   It runs in **its own process**: the main thread is busy importing and a
   window created there stops answering. The child ends when the pipe to
   the parent closes, so no exit path can leave it on the screen.
-  On macOS the child runs on the interpreter **outside** `Mimora.app` and
-  hides itself from the Dock: the bundle starts Python through a link inside
-  it (`installer/install-macos.sh`), and a second process on that link is a
-  second Mimora icon in the Dock.
+  A start from `Mimora.app` on macOS gets **no splash**: with one, the Dock
+  shows a second Mimora icon. It is recognised by the name of the link to
+  Python inside the bundle, `mimora-python`, which is also in
+  `installer/install-macos.sh`; change both or none.
   **Stdlib-only at module level.**
 - [`mimora/window_icon.py`](mimora/window_icon.py) - the application icon.
   `set_app_user_model_id()` must run **before the first `tk.Tk()`** of the
