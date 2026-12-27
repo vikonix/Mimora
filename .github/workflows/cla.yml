@@ -1,6 +1,15 @@
 name: "CLA Assistant"
 
 # Triggered by PR events and by the sign-off comment.
+#
+# GitHub blocks pull_request_target in public repositories by default. The
+# policy "Allow CLA Assistant" (Settings > Actions > Policies) allows it for
+# this file only. Without the policy, each run on a PR ends with "Startup
+# failure" and no PR gets a CLA check. The policy is a list of allowed events:
+# add each new event of this file to it too.
+#
+# pull_request_target gives write permissions to a run for a PR from a fork.
+# Do not check out or run the code of the PR in this workflow.
 on:
   issue_comment:
     types: [created]
