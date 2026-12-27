@@ -6,6 +6,35 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Model weights are not part of a release. They are downloaded on the first start
 and stay in the user data directory across upgrades.
 
+## [1.4.0] - 2026-12-27
+
+On macOS, Mimora is now an application in Launchpad. This version also
+repairs English on new installations. The practice loop, both scoring engines,
+both languages and both voices are unchanged.
+
+### Added
+
+- macOS: `install-macos.sh` makes `~/Applications/Mimora.app`, so Mimora is in
+  Launchpad, Spotlight and Finder and can stay in the Dock. The uninstall
+  command deletes it. `MIMORA_NO_SHORTCUT` prevents it, as on Windows and Linux.
+- Settings, Technical: **Log folder** shows the path of the logs, and **Open**
+  opens the folder.
+
+### Changed
+
+- Settings: **Undo** replaces **Cancel**. It reverts all changes made since the
+  window opened and keeps the window open.
+- README: Macs with 8 GB of RAM are not tested.
+
+### Fixed
+
+- English did not start with PyTorch 2.16 ("torch.jit has no attribute
+  script"), which new installations of 1.3.0 receive. Mimora now uses a
+  version before 2.16.
+- Settings: the checkboxes did not show the restored values after Default.
+- Linux: after an uninstallation and a new installation, the menu entry had a
+  standard icon until the next login.
+
 ## [1.3.0] - 2026-11-19
 
 Mimora runs on Python 3.13 and 3.14. The install scripts use Python 3.14 on
@@ -201,6 +230,7 @@ First public release. Phoneme and acoustic scoring engines, English and Spanish,
 Kokoro and Supertonic text to speech, offline NLLB translation, and a guided
 `install.py` for a clone.
 
+[1.4.0]: https://github.com/vikonix/Mimora/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/vikonix/Mimora/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/vikonix/Mimora/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/vikonix/Mimora/compare/v1.0.0...v1.1.0

@@ -57,6 +57,17 @@ Mac, set the **LLM backend** to LM Studio, or build llama.cpp yourself and name
 the result in `"llama_server_path"`. See
 [llama-server](installation-manual.md#get-the-llama-server-binary).
 
+The [quick install](../README.md#quick-install-recommended) makes
+**`~/Applications/Mimora.app`**, so Mimora is in Launchpad, Spotlight and
+Finder and can be kept in the Dock. The bundle is small: it links to the uv
+installation of Mimora and carries the icon. It is not
+signed, but the script makes it on your Mac, so macOS does not quarantine it
+and Gatekeeper does not stop it. Each run of the script makes the bundle again,
+so it always starts the installed version. Started with the `mimora` command in
+a terminal, Mimora has the name "Python" in the Dock and the menu bar: that
+process is the Python interpreter outside the bundle. Uninstalling with the
+script deletes the bundle.
+
 `tkinter` comes with the python.org installer, but not with Homebrew Python.
 `install.py` adds the matching `python-tk@<version>` formula for the interpreter
 it runs in. If you set things up by hand on Homebrew Python, match your version,
@@ -112,6 +123,9 @@ rebuilt on the next upgrade:
 | Windows | `%APPDATA%\Mimora\` |
 | macOS | `~/Library/Application Support/Mimora/` |
 | Linux | `$XDG_DATA_HOME/mimora/` (default `~/.local/share/mimora/`) |
+
+The settings window shows the `logs/` folder of this directory and opens it
+(**Technical**, **Log folder**).
 
 The `MIMORA_HOME` environment variable puts that directory anywhere else, and it
 overrides the project directory of a clone as well. Use it to move several gigabytes of downloads to another

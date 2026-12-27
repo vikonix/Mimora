@@ -104,6 +104,10 @@ installs or imports llama-cpp-python.
   It runs in **its own process**: the main thread is busy importing and a
   window created there stops answering. The child ends when the pipe to
   the parent closes, so no exit path can leave it on the screen.
+  A start from `Mimora.app` on macOS gets **no splash**: with one, the Dock
+  shows a second Mimora icon. It is recognised by the name of the link to
+  Python inside the bundle, `mimora-python`, which is also in
+  `installer/install-macos.sh`; change both or none.
   **Stdlib-only at module level.**
 - [`mimora/window_icon.py`](mimora/window_icon.py) - the application icon.
   `set_app_user_model_id()` must run **before the first `tk.Tk()`** of the
@@ -167,6 +171,13 @@ installs or imports llama-cpp-python.
 - [`mimora/settings_window.py`](mimora/settings_window.py) - the settings
   dialog. Declarative: every editable key is one `Field` grouped into
   `Section`s, and the window stays passive - changes go to `app.py`.
+  A button that edits no setting is an `Action` of its section (the log
+  folder in Technical): no key, so Undo, Default, the restart hint and
+  `all_fields()` never see it.
+- [`mimora/file_manager.py`](mimora/file_manager.py) - `open_folder()`: shows
+  a folder in Explorer, Finder or `xdg-open`. Tk-free and stdlib-only; raises
+  OSError when nothing can be started, which the settings window shows in
+  its footer.
 - [`mimora/settings_ctl.py`](mimora/settings_ctl.py) - `SettingsGlue`: the
   persistence mechanics around settings.json (persist, live-apply tables,
   window sync, reset-to-defaults). The dispatch itself stays in `app.py`.
@@ -399,8 +410,11 @@ answered in `first_run.py` instead.
   replaces a shipped one; `config._DARK_THEME` stays the last-resort fallback
   and the definition of which colour keys are valid.
 - [`mimora/icons/`](mimora/icons/) - the application icon (`mimora.ico` for
-  Windows, `mimora-256.png` for Tk on Linux and macOS), inside the package for
-  the same reason. The installer takes `mimora.ico` from here too. The vector
+  Windows, `mimora-256.png` for Tk on Linux and macOS, `mimora.icns` for the
+  `Mimora.app` bundle), inside the package for the same reason. The installer
+  takes `mimora.ico` from here too; `installer/install-macos.sh` copies
+  `mimora.icns` from the installed package, so the icon always matches the
+  installed version. The vector
   source is `docs/mimora-icon.svg`; the files here are renders of it.
 
 ## State Machine (pronunciation loop)

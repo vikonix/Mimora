@@ -41,7 +41,7 @@ command.
 
 ```powershell
 pipx install --python 3.12 mimora
-pipx runpip mimora install torch --index-url https://download.pytorch.org/whl/cu128 --force-reinstall
+pipx runpip mimora install "torch<2.16" --index-url https://download.pytorch.org/whl/cu128 --force-reinstall
 ```
 
 **pip** works too, into a virtual environment of Python 3.11 or 3.12:
@@ -85,8 +85,8 @@ variables:
   `https://github.com/vikonix/Mimora/releases/download/v<version>/`.
   A pre-release has no release of its own: use the scripts of the newest
   release.
-- `MIMORA_NO_SHORTCUT` - any value: no Start menu shortcut (Windows) and no
-  application menu entry (Linux).
+- `MIMORA_NO_SHORTCUT` - any value: no Start menu shortcut (Windows), no
+  `~/Applications/Mimora.app` (macOS) and no application menu entry (Linux).
 
 The variable has to reach the script, not the download command:
 
@@ -299,7 +299,7 @@ just several times slower.
 
 - **PyTorch** - install a CUDA build (other CUDA versions: see [pytorch.org](https://pytorch.org/get-started/locally/)):
   ```powershell
-  python -m pip install torch --index-url https://download.pytorch.org/whl/cu128 --force-reinstall
+  python -m pip install "torch<2.16" --index-url https://download.pytorch.org/whl/cu128 --force-reinstall
   ```
 
   With **uv** this is one flag instead - it reads the installed driver and picks

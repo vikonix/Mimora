@@ -11,6 +11,7 @@ opens a real window. What the window looks like is checked by eye with
 """
 
 import ast
+import re
 import subprocess
 import sys
 import unittest
@@ -42,6 +43,24 @@ class ShowAndCloseTests(unittest.TestCase):
         self.assertEqual(kwargs["stdin"], subprocess.PIPE)
         self.assertEqual(kwargs["creationflags"],
                          getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+    def test_the_macos_bundle_gets_no_splash(self):
+        # A splash process gives Mimora a second icon in the Dock.
+        python = "/Applications/Mimora.app/Contents/MacOS/mimora-python"
+        with mock.patch.object(splash.sys, "platform", "darwin"), \
+                mock.patch.object(splash.sys, "executable", python), \
+                mock.patch.object(splash.subprocess, "Popen") as popen:
+            splash.show()
+
+        popen.assert_not_called()
+
+    def test_the_macos_installer_uses_the_same_link_name(self):
+        # With another name the bundle would show the splash again.
+        script = (Path(splash.__file__).resolve().parent.parent
+                  / "installer" / "install-macos.sh")
+        names = re.findall(r"Contents/MacOS/(mimora-\w+)",
+                           script.read_text(encoding="utf-8"))
+        self.assertEqual(names, [splash._BUNDLE_PYTHON_NAME])
 
     def test_show_twice_starts_one_process(self):
         with mock.patch.object(splash.subprocess, "Popen") as popen:

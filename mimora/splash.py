@@ -38,17 +38,34 @@ _POLL_INTERVAL_MS = 100
 # with the default class "Tk" it is not matched to the Mimora menu entry.
 _WM_CLASS = "Mimora"
 
+# The name of the link to Python inside Mimora.app. The same name is in
+# installer/install-macos.sh; change both or none (tests/test_splash.py
+# checks that they agree).
+_BUNDLE_PYTHON_NAME = "mimora-python"
+
 _process: Optional[subprocess.Popen] = None
+
+
+def _started_from_app_bundle() -> bool:
+    """True when Mimora.app started this process (macOS)."""
+    return (sys.platform == "darwin"
+            and Path(sys.executable).name == _BUNDLE_PYTHON_NAME)
 
 
 def show() -> None:
     """Start the splash process. Does nothing when it already runs.
+
+    Nor when Mimora.app started the application: with a splash process, macOS
+    does not match the main window to the icon kept in the Dock and shows a
+    second Mimora icon. The icon in the Dock is the sign of life there.
 
     A failure to start is ignored: the splash is a courtesy, and the
     application must start without it.
     """
     global _process
     if _process is not None or not sys.executable:
+        return
+    if _started_from_app_bundle():
         return
     try:
         _process = subprocess.Popen(

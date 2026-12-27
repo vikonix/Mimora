@@ -8,6 +8,8 @@ is described by a :class:`Field` (key, label, widget kind, constraints), the
 fields are grouped into :class:`Section` blocks, and :class:`SettingsWindow`
 renders them into one scrollable column - most-used sections on top, technical
 ones at the bottom. Adding a setting is one Field line in build_sections().
+A button that does something instead of editing a setting (open the log
+folder) is an :class:`Action` of its section.
 
 The window follows the same architecture as TrainerView (ui.py): it holds no
 controller reference and no application logic. Every change is forwarded to
@@ -18,8 +20,8 @@ restart-only fields were touched so it can offer a restart on close.
 Values are committed immediately on change (comboboxes/checkboxes) or when
 editing finishes (entries, on FocusOut/Return) - there is no OK/Cancel buffer,
 matching how the main-window toggles already persist their settings. The
-Cancel button instead replays the window-opening values back through the same
-commit path (see _cancel).
+Undo button replays the window-opening values back through the same commit
+path and leaves the window open (see _undo).
 """
 
 import logging
@@ -29,7 +31,7 @@ from tkinter import filedialog, messagebox
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-from mimora import config, window_icon
+from mimora import config, file_manager, paths, window_icon
 # Reuse the main view's resolved palette, platform font and wheel-event
 # helpers so the settings window matches the app theme exactly and scrolls
 # on every platform (ui.py builds/hosts all of these).
@@ -107,10 +109,29 @@ class Field:
 
 
 @dataclass(frozen=True)
+class Action:
+    """A label + button row that runs *run* instead of editing a setting.
+
+    It has no settings.json key, so Undo, Default and the restart hint do
+    not see it, and all_fields() does not list it. *run* raises OSError when
+    it fails; the window shows the error in the footer. *help* is called when
+    the window opens (a path can depend on the environment of the run).
+    """
+    label: str
+    button: str
+    run: Callable[[], None]
+    help: Callable[[], str] = lambda: ""
+
+
+@dataclass(frozen=True)
 class Section:
-    """A titled group of fields, rendered as one block in the column."""
+    """A titled group of fields, rendered as one block in the column.
+
+    actions are rendered above the fields.
+    """
     title: str
     fields: tuple
+    actions: tuple = ()
 
 
 def _pending_language() -> str:
@@ -330,6 +351,14 @@ def build_sections() -> tuple:
                                               config.SILENCE_THRESHOLD),
                   minimum=0.001,
                   help="Chunk RMS above this counts as speech."),
+        ), actions=(
+            # The logs are what troubleshooting asks for, and a user who
+            # starts Mimora from a shortcut has no terminal that shows the
+            # path. The path stays visible in the help line too, for a
+            # message when the file manager does not open.
+            Action("Log folder", "Open",
+                   lambda: file_manager.open_folder(paths.log_dir()),
+                   help=lambda: str(paths.log_dir())),
         )),
     )
 
@@ -394,7 +423,7 @@ class SettingsWindow:
         self._sync_llm_dependent_state()
         # Show the experimental notice if the running engine+language warrants it.
         self._sync_experimental_notice()
-        # Snapshot for Cancel: the values every field had when the window
+        # Snapshot for Undo: the values every field had when the window
         # opened (committed values are filled during _build_body).
         self._opened_values = dict(self._committed)
         # Saved restart-only values may already differ from what this process
@@ -429,6 +458,11 @@ class SettingsWindow:
         """Reflect a change made elsewhere (main window) without re-emitting."""
         var = self._vars.get(key)
         if var is None:
+            # A hidden row (the accent of a single-variant language) still has
+            # a saved value, which Undo and the restart hint compare.
+            if key in self._fields:
+                self._committed[key] = value
+                self._refresh_undo_button()
             return
         field = self._fields[key]
         self._updating = True
@@ -446,12 +480,13 @@ class SettingsWindow:
             self._committed[key] = value
         finally:
             self._updating = False
+        self._refresh_undo_button()
         # An engine change pushed in from elsewhere (main window, or the
-        # Cancel/Default replay that goes through set_value) must re-evaluate
+        # Undo/Default replay that goes through set_value) must re-evaluate
         # which engine-specific fields are inert and grey them accordingly.
         if key == "engine":
             self._sync_engine_dependent_state()
-        # The Cancel/Default replay may switch the backend too - keep the
+        # The Undo/Default replay may switch the backend too - keep the
         # phrase-length field's greyed state in step with it.
         if key == "llm_backend":
             self._sync_llm_dependent_state()
@@ -499,11 +534,13 @@ class SettingsWindow:
         row = 0
         for section in build_sections():
             row = self._add_section_header(inner, section.title, row)
+            for action in section.actions:
+                row = self._add_action_row(inner, action, row)
             for field in section.fields:
                 # The variant selector is hidden when the PENDING (saved)
                 # language has a single variant: there is nothing to choose
                 # (see the "accent" field). Still record its saved value so
-                # restart-pending and Cancel compare against a real variant,
+                # restart-pending and Undo compare against a real variant,
                 # not a missing one. The saved value (get_value) is used, not
                 # the runtime one: for a saved-but-not-restarted language
                 # change the hidden variant genuinely awaits the restart, so
@@ -530,6 +567,9 @@ class SettingsWindow:
 
         if field.kind == "bool":
             var = tk.BooleanVar(value=bool(value))
+            # Without this, set_value cannot repaint the checkbox: Undo and
+            # Default would save a value that the window does not show.
+            self._vars[field.key] = var
             # highlightthickness=1 keeps Tk's native focus ring: drawn in
             # highlightcolor (accent) while focused, in highlightbackground
             # (the window bg - invisible) otherwise, so tabbing onto the
@@ -570,6 +610,40 @@ class SettingsWindow:
                 pady=(0, 2))
             row += 1
         return row
+
+    def _add_action_row(self, parent, action: Action, row: int) -> int:
+        """Render one action as label + button (+ optional help line)."""
+        tk.Label(parent, text=action.label, font=(FONT_FAMILY, FONT_SIZE_SMALL),
+                 fg=THEME["text_dim"], bg=THEME["bg_main"],
+                 wraplength=self._LABEL_WRAP, justify=tk.LEFT,
+                 anchor=tk.W).grid(
+            row=row, column=0, sticky=tk.W, padx=(14, 8), pady=2)
+        FlatButton(parent, text=action.button,
+                   command=lambda a=action: self._run_action(a),
+                   font=(FONT_FAMILY, FONT_SIZE_CAPTION), bg=THEME["bg_accent"],
+                   fg=THEME["text_accent"],
+                   activebackground=THEME["bg_accent_active"],
+                   activeforeground=THEME["text_bright"],
+                   bd=0, padx=8, pady=1, cursor="hand2").grid(
+            row=row, column=1, sticky=tk.W, padx=(0, 14), pady=2)
+        row += 1
+
+        help_text = action.help()
+        if help_text:
+            tk.Label(parent, text=help_text, font=(FONT_FAMILY, FONT_SIZE_CAPTION),
+                     fg=THEME["text_muted"], bg=THEME["bg_main"],
+                     wraplength=self._HELP_WRAP, justify=tk.LEFT).grid(
+                row=row, column=1, sticky=tk.W, padx=(0, 14), pady=(0, 2))
+            row += 1
+        return row
+
+    def _run_action(self, action: Action):
+        """Run an action button; show a failure in the footer, never raise."""
+        try:
+            action.run()
+        except OSError as exc:
+            logging.warning("Settings action %r failed: %s", action.label, exc)
+            self._show_status(f"{action.label}: {exc}", kind="error")
 
     def _make_control(self, parent, field: Field, value):
         """Build the non-bool control for a field row (stored in _widgets)."""
@@ -733,7 +807,7 @@ class SettingsWindow:
         self._sync_preview_state()
 
     def _build_footer(self):
-        """Status strip: validation message, restart hint + button, Close."""
+        """Status strip: messages, restart hint, and the window buttons."""
         footer = tk.Frame(self.top, bg=THEME["bg_panel"])
         footer.pack(side=tk.BOTTOM, fill=tk.X)
 
@@ -783,17 +857,21 @@ class SettingsWindow:
                   bd=0, padx=14, pady=4, cursor="hand2").pack(
             side=tk.RIGHT, padx=12, pady=6)
 
-        # "Cancel" undoes everything changed in this window session and closes.
-        FlatButton(button_row, text="Cancel", command=self._cancel,
-                  font=(FONT_FAMILY, FONT_SIZE_SMALL), bg=THEME["bg_accent"],
-                  fg=THEME["text_accent"],
-                  activebackground=THEME["bg_accent_active"],
-                  activeforeground=THEME["text_bright"],
-                  bd=0, padx=14, pady=4, cursor="hand2").pack(
-            side=tk.RIGHT, pady=6)
+        # "Undo" reverts everything changed since the window opened. Not named
+        # Cancel: every change is already saved, and Undo does not close the
+        # window. Disabled while there is nothing to revert.
+        self._undo_btn = FlatButton(
+            button_row, text="Undo", command=self._undo,
+            font=(FONT_FAMILY, FONT_SIZE_SMALL), bg=THEME["bg_accent"],
+            fg=THEME["text_accent"],
+            activebackground=THEME["bg_accent_active"],
+            activeforeground=THEME["text_bright"],
+            bd=0, padx=14, pady=4, cursor="hand2",
+            disabledforeground=THEME["text_disabled"], state=tk.DISABLED)
+        self._undo_btn.pack(side=tk.RIGHT, pady=6)
 
         # Restart now uses the strong (filled) button style - the same as Close -
-        # so it stands apart from the light Cancel button beside it instead of
+        # so it stands apart from the light Undo button beside it instead of
         # blending into it. A warn/orange fill was avoided: it fails contrast in
         # the dark theme (light orange fill under white text).
         self._restart_btn = FlatButton(
@@ -825,6 +903,7 @@ class SettingsWindow:
         if value == self._committed.get(field.key):
             return
         self._committed[field.key] = value
+        self._refresh_undo_button()
         self._status_label.config(text="")
         if field.restart:
             self._refresh_restart_pending()
@@ -982,7 +1061,7 @@ class SettingsWindow:
         "readonly" (usable) and "disabled" - never "normal", which would allow
         free typing into them - while a plain entry toggles normal/disabled.
         Disabling drops nothing: the variable keeps its committed value, so
-        re-enabling (or the Cancel replay via set_value) shows it unchanged.
+        re-enabling (or the Undo replay via set_value) shows it unchanged.
         """
         widget = self._widgets.get(key)
         if widget is None:
@@ -1173,10 +1252,15 @@ class SettingsWindow:
         self._emit(field, path)
 
     # ------------------------------------------------------------------
-    # Cancel / Default
+    # Undo / Default
     # ------------------------------------------------------------------
-    def _cancel(self):
-        """Undo every change made in this window session, then close.
+    def _refresh_undo_button(self):
+        """Enable Undo only while a value differs from the opening one."""
+        changed = self._committed != self._opened_values
+        self._undo_btn.config(state=tk.NORMAL if changed else tk.DISABLED)
+
+    def _undo(self):
+        """Revert every change made since the window opened; stay open.
 
         Values are reverted through the same on_setting_changed path that
         applied them, so live effects (voice, charts, timeouts, loaded text)
@@ -1185,17 +1269,44 @@ class SettingsWindow:
         voice field, so the reverted voice is validated against the reverted
         accent by the controller.
         """
+        # As in _on_choice_selected: the space-to-record hotkey keeps working.
+        self.top.focus_set()
         for field in all_fields():
             old = self._opened_values.get(field.key)
-            if old == self._committed.get(field.key):
-                continue
+            changed = old != self._committed.get(field.key)
+            # Unchanged rows are repainted too: an entry can hold typed text
+            # that is not committed yet, and its FocusOut would commit that
+            # text right after the undo.
             self.set_value(field.key, old)
-            logging.info(f"[Settings] cancel: {field.key} -> {old!r}")
-            self._cb.on_setting_changed(field.key, old)
-        # Close without the restart prompt: Cancel restored the opening state,
-        # and a restart already pending when the window opened is not this
-        # session's doing - the hint will simply reappear next time.
-        self.top.destroy()
+            if changed:
+                logging.info(f"[Settings] undo: {field.key} -> {old!r}")
+                self._cb.on_setting_changed(field.key, old)
+        self._repoint_language_lists(_pending_language(), _pending_accent())
+        # Before the preview sync, whose hint explains a disabled button and
+        # must win over this message.
+        self._show_status("Changes were undone.")
+        self._sync_preview_state()
+        self._sync_experimental_notice()
+        # A restart that was already pending when the window opened stays
+        # pending: it is not a change of this window.
+        self._refresh_restart_pending()
+
+    def _repoint_language_lists(self, language: str, accent: str):
+        """Offer the choices of *language* in every per-language combobox.
+
+        For the paths that set values without a user selection (Undo and
+        Default); a selection goes through _apply_language_change.
+        """
+        choices = {
+            "voice": config.accent_voices(accent, language),
+            "accent": config.accent_choices(language),
+            "engine": config.available_engines(language),
+            "translation_language": config.translation_targets(language),
+        }
+        for key, values in choices.items():
+            combo = self._widgets.get(key)
+            if combo is not None:
+                combo.configure(values=values)
 
     def _reset_defaults(self):
         """Reset every setting to its built-in default (confirmed)."""
@@ -1203,7 +1314,7 @@ class SettingsWindow:
                 "Reset settings?",
                 "Reset all settings to their defaults?\n\n"
                 "Restart-only settings apply after a restart; "
-                "Cancel still restores the previous values.",
+                "Undo still restores the previous values.",
                 parent=self.top):
             return
         if not self._cb.on_reset_settings():
@@ -1222,23 +1333,8 @@ class SettingsWindow:
         # resolved within the default language, not the running one (a reset
         # from Spanish still shows the English default variant's voices and
         # every English engine).
-        default_language = defaults.get("practice_language")
-        combo = self._widgets.get("voice")
-        if combo is not None:
-            combo.configure(values=config.accent_voices(
-                defaults["accent"], default_language))
-        accent_combo = self._widgets.get("accent")
-        if accent_combo is not None:
-            accent_combo.configure(
-                values=config.accent_choices(default_language))
-        engine_combo = self._widgets.get("engine")
-        if engine_combo is not None:
-            engine_combo.configure(
-                values=config.available_engines(default_language))
-        translation_combo = self._widgets.get("translation_language")
-        if translation_combo is not None:
-            translation_combo.configure(
-                values=config.translation_targets(default_language))
+        self._repoint_language_lists(defaults["practice_language"],
+                                     defaults["accent"])
         self._sync_preview_state()
         self._sync_experimental_notice()
         # Only the defaults that differ from the running values actually
@@ -1313,7 +1409,7 @@ class SettingsWindow:
         labels = ", ".join(self._restart_pending.values())
         self._restart_label.config(text=f"Applies after restart: {labels}")
         if not self._restart_btn.winfo_manager():
-            # padx keeps a gap from the Cancel button on its right.
+            # padx keeps a gap from the Undo button on its right.
             self._restart_btn.pack(side=tk.RIGHT, padx=(0, 8), pady=6)
 
     def _restart_now(self):

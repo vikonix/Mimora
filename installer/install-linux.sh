@@ -270,7 +270,7 @@ check_tool_python() {
 }
 
 # The icon ships inside the package. Its path contains the Python version, so
-# a copy goes to the icon theme directory, where the menu entry finds it by name.
+# a copy goes to the icon theme directory, a path that no update changes.
 install_icon() {
     tool_dir=$("$1" tool dir)
     icon_source=$(find "$tool_dir/mimora/lib" -path '*/site-packages/mimora/icons/mimora-256.png' 2>/dev/null | head -n 1)
@@ -297,13 +297,16 @@ create_desktop_entry() {
     # Exec is quoted, because the home directory can contain spaces.
     # StartupWMClass is WM_CLASS in mimora/window_icon.py: with another value
     # the running window is not matched to this entry and has no Mimora icon.
+    # Icon is the full path and not the name "mimora": GNOME does not see a new
+    # file in an icon directory that already exists until the next login. After
+    # an uninstallation and a new installation, the name gives a standard icon.
     cat >"$desktop_file" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Mimora
 Comment=Pronunciation trainer
 Exec="$bin_dir/mimora-gui"
-Icon=mimora
+Icon=$icon_dir/mimora.png
 StartupWMClass=Mimora
 Terminal=false
 Categories=Education;
@@ -494,7 +497,11 @@ install_mimora() {
     #   The wheels up to 1.2.0rc1 do not exclude it, and the script installs
     #   them too. uv keeps the requirement, so "uv tool upgrade" keeps it.
     #   Remove it together with the bound in pyproject.toml.
-    set -- --upgrade --python-preference system --python ">=3.12,<3.15" --with "preshed<3.0.14" "$package"
+    # --with "torch<2.16": torch 2.16 removed torch.jit.script, and the English
+    #   voice (Kokoro) does not start without it. The wheels up to 1.3.0 do not
+    #   exclude it, and the script installs them too. Remove it together with
+    #   the bound in pyproject.toml.
+    set -- --upgrade --python-preference system --python ">=3.12,<3.15" --with "preshed<3.0.14" --with "torch<2.16" "$package"
     trial_update "$uv" "$@"
     # PATH with the bin directory, for this command only: without it uv
     # warns that the directory is not on PATH, and the message at the end

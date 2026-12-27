@@ -35,7 +35,13 @@ try:
 finally:
     _loader.read_json = _real_read_json
 
-from mimora.settings_window import all_fields, build_sections
+from mimora import paths
+from mimora.settings_window import (
+    Action,
+    SettingsWindow,
+    all_fields,
+    build_sections,
+)
 
 VALID_KINDS = {"bool", "choice", "number", "scale", "text", "path"}
 
@@ -100,6 +106,26 @@ class FieldModelTests(unittest.TestCase):
             self.assertTrue(section.title.strip())
             self.assertTrue(section.fields,
                             f"section {section.title!r} has no fields")
+
+    def test_actions_are_complete(self):
+        for section in build_sections():
+            for action in section.actions:
+                self.assertIsInstance(action, Action)
+                self.assertTrue(action.label.strip())
+                self.assertTrue(action.button.strip())
+                self.assertTrue(callable(action.run), action.label)
+
+    def test_the_log_folder_action_opens_the_log_dir(self):
+        # The help line shows the same folder that the button opens, so
+        # the path that a user reads out in a message is the right one.
+        technical = [s for s in build_sections() if s.title == "Technical"]
+        self.assertEqual(len(technical), 1)
+        action = technical[0].actions[0]
+        self.assertEqual(action.label, "Log folder")
+        self.assertEqual(action.help(), str(paths.log_dir()))
+        with mock.patch("mimora.file_manager.open_folder") as open_folder:
+            action.run()
+        open_folder.assert_called_once_with(paths.log_dir())
 
 
 class FieldValueTests(unittest.TestCase):
@@ -301,6 +327,70 @@ class DefaultsTests(unittest.TestCase):
                 self.assertGreaterEqual(value, field.minimum, field.key)
             if field.maximum is not None:
                 self.assertLessEqual(value, field.maximum, field.key)
+
+
+class UndoTests(unittest.TestCase):
+    """The Undo button, on a window object that has no Tk widgets."""
+
+    def setUp(self):
+        window = SettingsWindow.__new__(SettingsWindow)
+        window.top = mock.Mock()
+        window._cb = mock.Mock()
+        window._updating = False
+        window._restart_pending = {}
+        window._vars = {}
+        window._widgets = {}
+        window._scale_labels = {}
+        window._fields = {field.key: field for field in all_fields()}
+        window._committed = {field.key: field.get_value()
+                             for field in all_fields()}
+        window._opened_values = dict(window._committed)
+        for name in ("_undo_btn", "_restart_btn", "_preview_btn",
+                     "_status_label", "_restart_label", "_experimental_label"):
+            setattr(window, name, mock.Mock())
+        self.window = window
+
+    def _change(self, key):
+        """Flip a "bool" setting as a click does; return its opening value."""
+        old = self.window._committed[key]
+        self.window._emit(self.window._fields[key], not old)
+        return old
+
+    def test_the_button_is_enabled_only_while_something_is_changed(self):
+        button = self.window._undo_btn
+        old = self._change("save_recordings")
+        button.config.assert_called_with(state="normal")
+
+        # The same setting changed back by hand: nothing is left to undo.
+        self.window._emit(self.window._fields["save_recordings"], old)
+        button.config.assert_called_with(state="disabled")
+
+    def test_undo_restores_the_changed_settings_and_keeps_the_window(self):
+        old = {key: self._change(key) for key in ("save_recordings", "warm_up")}
+        self.window._cb.reset_mock()
+
+        self.window._undo()
+
+        self.assertEqual(self.window._committed, self.window._opened_values)
+        # Only the changed settings are saved again: the handler of an
+        # unchanged voice or phrase length would regenerate the phrase.
+        self.assertCountEqual(
+            self.window._cb.on_setting_changed.call_args_list,
+            [mock.call(key, value) for key, value in old.items()])
+        self.window._undo_btn.config.assert_called_with(state="disabled")
+        self.window.top.destroy.assert_not_called()
+
+    def test_undo_repaints_a_checkbox(self):
+        with mock.patch("mimora.settings_window.tk.BooleanVar") as variable, \
+                mock.patch("mimora.settings_window.tk.Checkbutton"), \
+                mock.patch("mimora.settings_window.tk.Label"):
+            self.window._add_field_row(
+                mock.Mock(), self.window._fields["warm_up"], 0)
+        old = self._change("warm_up")
+
+        self.window._undo()
+
+        variable.return_value.set.assert_called_with(old)
 
 
 if __name__ == "__main__":
